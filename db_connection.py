@@ -5,10 +5,10 @@ def get_connection():
     try:
         connection = psycopg.connect(
             host="localhost",
-            dbname="postgres",
+            dbname="hotel_management",
             user="postgres",
-            password="M0786142731c",
-            port="5434"
+            password="root",
+            port="5432"
         )
 
         print("Database connected successfully!")
