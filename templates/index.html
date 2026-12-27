@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blue Ocean Hotel — Front Desk &amp; Reservation Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT NAVIGATION RAIL -->
+    <aside class="nav-rail" aria-label="Primary navigation">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">BO</div>
+        <div class="brand-copy">
+          <span class="brand-eyebrow">FRONT DESK LEDGER</span>
+          <strong class="brand-name">Blue Ocean</strong>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <p class="nav-section-label">OPERATIONS</p>
+        <button type="button" class="nav-btn active" data-tab="reservations">
+          <span class="nav-index">01</span>
+          <span class="nav-text">Reservations</span>
+          <span class="nav-tag">JOIN</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="rooms">
+          <span class="nav-index">02</span>
+          <span class="nav-text">Room Rack</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="customers">
+          <span class="nav-index">03</span>
+          <span class="nav-text">Guest Directory</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="payments">
+          <span class="nav-index">04</span>
+          <span class="nav-text">Folio Payments</span>
+        </button>
+
+        <p class="nav-section-label">ADMIN &amp; ANALYTICS</p>
+        <button type="button" class="nav-btn" data-tab="room-types">
+          <span class="nav-index">05</span>
+          <span class="nav-text">Tariffs &amp; Suites</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="employees">
+          <span class="nav-index">06</span>
+          <span class="nav-text">Staff Roster</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="reports">
+          <span class="nav-index">07</span>
+          <span class="nav-text">Audit Reports</span>
+          <span class="nav-tag">SQL</span>
+        </button>
+      </nav>
+
+      <footer class="rail-footer">
+        <div class="db-pill">
+          <span class="status-dot"></span>
+          <div>
+            <div class="db-title">PostgreSQL Live</div>
+            <div class="db-sub">hotel_management</div>
+          </div>
+        </div>
+        <div class="course-stamp">COMP337 &middot; Part 2</div>
+      </footer>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <!-- TOP LEDGER BAR -->
+      <header class="topbar">
+        <div class="topbar-heading">
+          <span class="topbar-kicker" id="page-kicker">01 / FIVE-TABLE RELATIONAL JOIN</span>
+          <h1 id="page-title">Reservation Ledger</h1>
+        </div>
+
+        <div class="kpi-strip" aria-label="Hotel live metrics">
+          <div class="kpi-item">
+            <span class="kpi-label">Registered Guests</span>
+            <strong class="kpi-value" id="top-customers">0</strong>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <span class="kpi-label">Available Keys</span>
+            <strong class="kpi-value" id="top-rooms">0</strong>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <span class="kpi-label">Active Stays</span>
+            <strong class="kpi-value" id="top-bookings">0</strong>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <span class="kpi-label">Collected Folio</span>
+            <strong class="kpi-value mono" id="top-revenue">$0.00</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- FEEDBACK BANNER (FOR VALIDATION & POSTGRES CONSTRAINT ERRORS) -->
+      <div id="notice-banner" class="notice-banner" hidden role="alert">
+        <div class="notice-content">
+          <strong id="notice-title">Notice</strong>
+          <span id="notice-message"></span>
+        </div>
+        <button type="button" class="notice-close" id="notice-close" aria-label="Dismiss message">&times;</button>
+      </div>
+
+      <!-- ================================================================== -->
+      <!-- TAB 01: RESERVATIONS (5-TABLE JOIN) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel active" id="panel-reservations">
+        <div class="split-grid">
+          <!-- Table Column -->
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div class="search-group">
+                <label for="res-search" class="sr-only">Search guest or room</label>
+                <input type="text" id="res-search" placeholder="Filter by guest name or room #..." />
+                <label for="res-filter-status" class="sr-only">Filter status</label>
+                <select id="res-filter-status">
+                  <option value="All">All Statuses</option>
+                  <option value="Confirmed">Confirmed</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+                <button type="button" class="btn btn-secondary" id="res-filter-btn">Apply Filter</button>
+                <button type="button" class="btn btn-ghost" id="res-reset-btn">Reset</button>
+              </div>
+              <span class="record-count" id="res-count">0 stays</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Folio</th>
+                    <th>Guest</th>
+                    <th>Key &amp; Tariff</th>
+                    <th>Check-In &rarr; Out</th>
+                    <th class="num">Est. Stay</th>
+                    <th>Handled By</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="res-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Form Inspector Column -->
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="res-form-mode">NEW BOOKING</span>
+                <h2>Stay Slip</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="res-clear-btn">New Slip</button>
+            </div>
+
+            <form id="res-form" novalidate>
+              <input type="hidden" id="res-id" />
+
+              <div class="field">
+                <label for="res-customer">Guest *</label>
+                <select id="res-customer" required></select>
+              </div>
+
+              <div class="field">
+                <label for="res-room">Assigned Room *</label>
+                <select id="res-room" required></select>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="res-checkin">Check-In *</label>
+                  <input type="date" id="res-checkin" required />
+                </div>
+                <div class="field">
+                  <label for="res-checkout">Check-Out *</label>
+                  <input type="date" id="res-checkout" required />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="res-employee">Desk Agent *</label>
+                  <select id="res-employee" required></select>
+                </div>
+                <div class="field">
+                  <label for="res-status">Booking Status *</label>
+                  <select id="res-status" required>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="res-save-btn">Book Reservation</button>
+                <button type="button" class="btn btn-danger" id="res-delete-btn" hidden>Delete Reservation</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 02: ROOM RACK (KEY RACK + TABLE) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-rooms">
+        <!-- Signature Boutique Key Rack Visual -->
+        <div class="key-rack-strip" id="room-key-rack" aria-label="Visual room key rack"></div>
+
+        <div class="split-grid">
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div class="search-group">
+                <input type="text" id="room-search" placeholder="Room number (e.g. 201)..." />
+                <select id="room-filter-status">
+                  <option value="All">All Statuses</option>
+                  <option value="Available">Available</option>
+                  <option value="Maintenance">Maintenance</option>
+                </select>
+                <select id="room-filter-type">
+                  <option value="All">All Categories</option>
+                </select>
+                <button type="button" class="btn btn-secondary" id="room-filter-btn">Filter Rack</button>
+                <button type="button" class="btn btn-ghost" id="room-reset-btn">Reset</button>
+              </div>
+              <span class="record-count" id="room-count">0 rooms</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Room Key</th>
+                    <th>Category</th>
+                    <th class="num">Nightly Rate</th>
+                    <th>Floor</th>
+                    <th>House Status</th>
+                  </tr>
+                </thead>
+                <tbody id="room-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="room-form-mode">NEW KEY</span>
+                <h2>Room Record</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="room-clear-btn">Clear</button>
+            </div>
+
+            <form id="room-form" novalidate>
+              <input type="hidden" id="room-id" />
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="room-number">Room Number *</label>
+                  <input type="text" id="room-number" placeholder="e.g. 304" required />
+                </div>
+                <div class="field">
+                  <label for="room-floor">Floor *</label>
+                  <input type="number" id="room-floor" min="0" placeholder="e.g. 3" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="room-type-select">Room Category *</label>
+                <select id="room-type-select" required></select>
+              </div>
+
+              <div class="field">
+                <label for="room-status">Housekeeping Status *</label>
+                <select id="room-status" required>
+                  <option value="Available">Available</option>
+                  <option value="Maintenance">Maintenance</option>
+                </select>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="room-save-btn">Add Room</button>
+                <button type="button" class="btn btn-danger" id="room-delete-btn" hidden>Delete Room</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 03: GUEST DIRECTORY (CUSTOMERS) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-customers">
+        <div class="split-grid">
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div class="search-group">
+                <input type="text" id="cust-search" placeholder="Search guest name, email, or phone..." />
+                <button type="button" class="btn btn-secondary" id="cust-search-btn">Search Guests</button>
+                <button type="button" class="btn btn-ghost" id="cust-reset-btn">Reset</button>
+              </div>
+              <span class="record-count" id="cust-count">0 guests</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Guest ID</th>
+                    <th>Full Name</th>
+                    <th>Email Address</th>
+                    <th>Telephone</th>
+                  </tr>
+                </thead>
+                <tbody id="cust-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="cust-form-mode">NEW GUEST</span>
+                <h2>Guest Card</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="cust-clear-btn">Clear</button>
+            </div>
+
+            <form id="cust-form" novalidate>
+              <input type="hidden" id="cust-id" />
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="cust-first">First Name *</label>
+                  <input type="text" id="cust-first" placeholder="Elena" required />
+                </div>
+                <div class="field">
+                  <label for="cust-last">Last Name *</label>
+                  <input type="text" id="cust-last" placeholder="Gilbert" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="cust-email">Email Address (Unique) *</label>
+                <input type="email" id="cust-email" placeholder="elena@domain.com" required />
+              </div>
+
+              <div class="field">
+                <label for="cust-phone">Phone Number</label>
+                <input type="text" id="cust-phone" placeholder="0777777777" />
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="cust-save-btn">Register Guest</button>
+                <button type="button" class="btn btn-danger" id="cust-delete-btn" hidden>Delete Guest</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 04: FOLIO PAYMENTS -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-payments">
+        <div class="split-grid">
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div class="search-group">
+                <select id="pay-filter-method">
+                  <option value="All">All Payment Methods</option>
+                  <option value="Card">Card</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cash">Cash</option>
+                </select>
+                <button type="button" class="btn btn-secondary" id="pay-filter-btn">Filter Receipts</button>
+                <button type="button" class="btn btn-ghost" id="pay-reset-btn">Reset</button>
+              </div>
+              <span class="record-count" id="pay-count">0 receipts</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Receipt #</th>
+                    <th>Folio Stay</th>
+                    <th>Guest Name</th>
+                    <th>Room</th>
+                    <th class="num">Amount Paid</th>
+                    <th>Date</th>
+                    <th>Method</th>
+                  </tr>
+                </thead>
+                <tbody id="pay-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="pay-form-mode">POST RECEIPT</span>
+                <h2>Folio Receipt</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="pay-clear-btn">Clear</button>
+            </div>
+
+            <form id="pay-form" novalidate>
+              <input type="hidden" id="pay-id" />
+
+              <div class="field">
+                <label for="pay-reservation">Linked Reservation *</label>
+                <select id="pay-reservation" required></select>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="pay-amount">Amount ($) *</label>
+                  <input type="number" id="pay-amount" step="0.01" min="0.01" placeholder="150.00" required />
+                </div>
+                <div class="field">
+                  <label for="pay-method">Method *</label>
+                  <select id="pay-method" required>
+                    <option value="Card">Card</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cash">Cash</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="pay-date">Payment Date *</label>
+                <input type="date" id="pay-date" required />
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="pay-save-btn">Post Payment</button>
+                <button type="button" class="btn btn-danger" id="pay-delete-btn" hidden>Delete Receipt</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 05: TARIFFS & SUITES (ROOM_TYPES) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-room-types">
+        <div class="split-grid">
+          <div class="ledger-card">
+            <div class="toolbar">
+              <strong class="toolbar-title">Published Room Categories &amp; Nightly Tariffs</strong>
+              <span class="record-count" id="rt-count">0 categories</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Category Name</th>
+                    <th class="num">Nightly Rate</th>
+                    <th>Amenities &amp; Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="rt-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="rt-form-mode">NEW CATEGORY</span>
+                <h2>Tariff Editor</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="rt-clear-btn">Clear</button>
+            </div>
+
+            <form id="rt-form" novalidate>
+              <input type="hidden" id="rt-id" />
+
+              <div class="field">
+                <label for="rt-name">Category Name (Unique) *</label>
+                <input type="text" id="rt-name" placeholder="e.g. Penthouse" required />
+              </div>
+
+              <div class="field">
+                <label for="rt-price">Nightly Rate ($) *</label>
+                <input type="number" id="rt-price" step="0.01" min="0.01" placeholder="220.00" required />
+              </div>
+
+              <div class="field">
+                <label for="rt-desc">Description</label>
+                <textarea id="rt-desc" rows="3" placeholder="Sea-facing balcony, king bed..."></textarea>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="rt-save-btn">Save Category</button>
+                <button type="button" class="btn btn-danger" id="rt-delete-btn" hidden>Delete Category</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 06: STAFF ROSTER (EMPLOYEES) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-employees">
+        <div class="split-grid">
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div class="search-group">
+                <input type="text" id="emp-search" placeholder="Search staff name, email, or role..." />
+                <button type="button" class="btn btn-secondary" id="emp-search-btn">Search Staff</button>
+                <button type="button" class="btn btn-ghost" id="emp-reset-btn">Reset</button>
+              </div>
+              <span class="record-count" id="emp-count">0 staff</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Staff ID</th>
+                    <th>Full Name</th>
+                    <th>Work Email</th>
+                    <th>Assigned Role</th>
+                  </tr>
+                </thead>
+                <tbody id="emp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector-card">
+            <div class="inspector-head">
+              <div>
+                <span class="inspector-mode" id="emp-form-mode">NEW STAFF</span>
+                <h2>Staff File</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="emp-clear-btn">Clear</button>
+            </div>
+
+            <form id="emp-form" novalidate>
+              <input type="hidden" id="emp-id" />
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="emp-first">First Name *</label>
+                  <input type="text" id="emp-first" placeholder="Sophia" required />
+                </div>
+                <div class="field">
+                  <label for="emp-last">Last Name *</label>
+                  <input type="text" id="emp-last" placeholder="Lee" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="emp-email">Work Email (Unique) *</label>
+                <input type="email" id="emp-email" placeholder="sophia@blueocean.com" required />
+              </div>
+
+              <div class="field">
+                <label for="emp-position">Role / Position *</label>
+                <select id="emp-position" required>
+                  <option value="Receptionist">Receptionist</option>
+                  <option value="Manager">Manager</option>
+                  <option value="Concierge">Concierge</option>
+                  <option value="Housekeeping">Housekeeping</option>
+                </select>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="emp-save-btn">Add Staff</button>
+                <button type="button" class="btn btn-danger" id="emp-delete-btn" hidden>Delete Staff</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- TAB 07: AUDIT REPORTS (COUNT, SUM, AVG + GROUP BY) -->
+      <!-- ================================================================== -->
+      <section class="tab-panel" id="panel-reports">
+        <div class="reports-layout">
+          <div class="report-summary-row">
+            <div class="summary-tile">
+              <span class="tile-eyebrow">SUM(Payments.amount)</span>
+              <strong class="tile-figure mono" id="rep-total-rev">$0.00</strong>
+              <span class="tile-sub">Gross collected revenue across all settled folios</span>
+            </div>
+            <div class="summary-tile">
+              <span class="tile-eyebrow">AVG(Payments.amount)</span>
+              <strong class="tile-figure mono" id="rep-avg-pay">$0.00</strong>
+              <span class="tile-sub">Mean receipt size per posted payment transaction</span>
+            </div>
+            <div class="summary-tile">
+              <span class="tile-eyebrow">COUNT(Reservations)</span>
+              <strong class="tile-figure mono" id="rep-active-stays">0</strong>
+              <span class="tile-sub">Pending and confirmed reservations currently on book</span>
+            </div>
+          </div>
+
+          <div class="ledger-card">
+            <div class="toolbar">
+              <div>
+                <strong class="toolbar-title">Report 1 — Revenue &amp; Bookings by Room Category</strong>
+                <p class="toolbar-sub">SQL: 4-table LEFT JOIN with COUNT(DISTINCT), SUM(amount), AVG(amount) &amp; GROUP BY room_type_id</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="refresh-reports-btn">Refresh Audit</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Room Category</th>
+                    <th class="num">Published Rate</th>
+                    <th class="num">Bookings (COUNT)</th>
+                    <th class="num">Revenue Collected (SUM)</th>
+                    <th class="num">Avg Receipt (AVG)</th>
+                    <th>Revenue Share</th>
+                  </tr>
+                </thead>
+                <tbody id="rep-type-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="report-bottom-grid">
+            <div class="ledger-card">
+              <div class="toolbar">
+                <div>
+                  <strong class="toolbar-title">Report 2 — Settlement Breakdown by Method</strong>
+                  <p class="toolbar-sub">SQL: COUNT, SUM, AVG &amp; GROUP BY payment_method</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Payment Method</th>
+                      <th class="num">Receipts (COUNT)</th>
+                      <th class="num">Total Collected (SUM)</th>
+                      <th class="num">Mean Ticket (AVG)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep-method-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="ledger-card">
+              <div class="toolbar">
+                <div>
+                  <strong class="toolbar-title">Report 3 — Stay Pipeline by Status</strong>
+                  <p class="toolbar-sub">SQL: COUNT(reservation_id) &amp; GROUP BY status</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Reservation Status</th>
+                      <th class="num">Total Stays (COUNT)</th>
+                      <th>Distribution</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep-status-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

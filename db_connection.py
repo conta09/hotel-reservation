@@ -1,7 +1,8 @@
-
 import psycopg
 
+
 def get_connection():
+    """Create and return a PostgreSQL database connection."""
     try:
         connection = psycopg.connect(
             host="localhost",
@@ -10,11 +11,7 @@ def get_connection():
             password="root",
             port="5432"
         )
-
-        print("Database connected successfully!")
-
         return connection
-
     except psycopg.Error as error:
         print("Connection failed:", error)
         return None
